@@ -1,0 +1,585 @@
+<!--
+SonicNet API Integration Example
+This shows how to integrate the SonicNet API with your existing dashboard
+-->
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SonicNet API Integration Example</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;700&display=swap');
+
+        body {
+            font-family: 'Montserrat', sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #121212;
+            color: #e0e0e0;
+            overflow-x: hidden;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 20px;
+        }
+
+        .card {
+            background-color: #1e1e1e;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+            border: 1px solid #333;
+            padding: 20px;
+            margin-bottom: 20px;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        .card h2 {
+            margin-top: 0;
+            border-bottom: 1px solid #333;
+            padding-bottom: 10px;
+            color: #f0f0f0;
+            font-weight: 400;
+        }
+
+        .status-dot {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+
+        .status-active {
+            background-color: #2e7d32;
+        }
+
+        .status-inactive {
+            background-color: #c62828;
+        }
+
+        .device-list, .message-list {
+            max-height: 300px;
+            overflow-y: auto;
+            margin-top: 10px;
+            scrollbar-width: thin;
+            scrollbar-color: #555 #1e1e1e;
+        }
+
+        .device-item, .message-item {
+            padding: 10px;
+            border-bottom: 1px solid #333;
+        }
+
+        .device-item:hover, .message-item:hover {
+            background-color: #282828;
+        }
+
+        .device-item:last-child, .message-item:last-child {
+            border-bottom: none;
+        }
+
+        .controls {
+            margin-top: 15px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            background-color: #373737;
+            color: white;
+            border: 1px solid #555;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            font-family: 'Montserrat', sans-serif;
+            transition: background-color 0.2s ease;
+        }
+
+        button:hover {
+            background-color: #474747;
+        }
+
+        button:disabled {
+            background-color: #2a2a2a;
+            color: #777;
+            cursor: not-allowed;
+        }
+
+        input, select {
+            padding: 8px;
+            border: 1px solid #555;
+            border-radius: 4px;
+            background-color: #2a2a2a;
+            color: #e0e0e0;
+            font-family: 'Montserrat', sans-serif;
+        }
+
+        input::placeholder {
+            color: #888;
+        }
+
+        .message-incoming {
+            background-color: #2a312a;
+            border-left: 3px solid #2e7d32;
+        }
+
+        .message-outgoing {
+            background-color: #312a2a;
+            border-right: 3px solid #c62828;
+        }
+
+        .transport-label {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: bold;
+            color: white;
+        }
+
+        .transport-ggwave {
+            background-color: #6a1b9a;
+        }
+
+        .transport-ble {
+            background-color: #0277bd;
+        }
+
+        .transport-http {
+            background-color: #d66d00;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 2em;
+            color: #f0f0f0;
+            font-weight: 300;
+            margin-bottom: 30px;
+        }
+
+        .visually-hidden {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+    </style>
+</head>
+<body>
+    <h1>SonicNet Dashboard</h1>
+    <div class="card">
+        <h2>System Status</h2>
+        <div id="system-status">Checking connection...</div>
+        <div class="controls">
+            <button id="refresh-status">Refresh Status</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="card">
+            <h2>GGWave Audio Transport</h2>
+            <div id="ggwave-status">Loading...</div>
+            <div class="controls">
+                <label for="emergency-type" class="visually-hidden">Emergency Type</label>
+                <select id="emergency-type">
+                    <option value="MEDICAL">Medical Emergency</option>
+                    <option value="FIRE">Fire Emergency</option>
+                    <option value="SECURITY">Security Alert</option>
+                    <option value="EVACUATION">Evacuation Order</option>
+                    <option value="SHELTER">Shelter Request</option>
+                    <option value="WEATHER">Weather Alert</option>
+                </select>
+                <label for="emergency-message" class="visually-hidden">Emergency Message</label>
+                <input type="text" id="emergency-message" placeholder="Emergency message">
+                <button id="send-ggwave">Send Emergency</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>BLE Discovery</h2>
+            <div id="ble-status">Loading...</div>
+            <div class="device-list" id="ble-devices">
+                <div class="device-item">Searching for devices...</div>
+            </div>
+            <div class="controls">
+                <button id="trigger-scan">Trigger BLE Scan</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>"UDP" Network Connections</h2>
+            <div id="udp-status">Loading...</div>
+            <div class="device-list" id="udp-connections">
+                <div class="device-item">No connections...</div>
+            </div>
+            <div id="udp-message-controls" style="display:none;">
+                <label for="connection-select" class="visually-hidden">Connection</label>
+                <select id="connection-select"></select>
+                <label for="udp-message" class="visually-hidden">UDP Message</label>
+                <input type="text" id="udp-message" placeholder="Message">
+                <button id="send-udp">Send Message</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Recent Messages & Packets</h2>
+        <div class="controls">
+            <button id="refresh-messages">Refresh Messages</button>
+        </div>
+        <div class="message-list" id="all-messages">
+            <div class="message-item">No messages yet...</div>
+        </div>
+    </div>
+
+    <!-- Load the SonicNet API Client -->
+    <script src="/static/js/sonicnet-api.js"></script>
+
+    <script>
+        // Initialize the API client
+        const sonicAPI = new SonicNetAPI();
+
+        // DOM Elements
+        const systemStatusEl = document.getElementById('system-status');
+        const ggwaveStatusEl = document.getElementById('ggwave-status');
+        const bleStatusEl = document.getElementById('ble-status');
+        const bleDevicesEl = document.getElementById('ble-devices');
+        const udpStatusEl = document.getElementById('udp-status');
+        const udpConnectionsEl = document.getElementById('udp-connections');
+        const allMessagesEl = document.getElementById('all-messages');
+        const connectionSelectEl = document.getElementById('connection-select');
+        const udpMessageControlsEl = document.getElementById('udp-message-controls');
+
+        // Initialize data
+        updateSystemStatus();
+        updateBLEDevices();
+        updateUDPConnections();
+        updateAllMessages();
+
+        // Setup auto-refresh
+        sonicAPI.enableAutoRefresh('status', updateSystemStatusData, 10000);
+        sonicAPI.enableAutoRefresh('bleDevices', updateBLEDevicesData, 5000);
+        sonicAPI.enableAutoRefresh('httpConnections', updateUDPConnectionsData, 5000);
+        sonicAPI.enableAutoRefresh('packets', updateMessages, 3000);
+        sonicAPI.enableAutoRefresh('httpMessages', updateMessages, 3000);
+
+        // Event Listeners
+        document.getElementById('refresh-status').addEventListener('click', updateSystemStatus);
+        document.getElementById('trigger-scan').addEventListener('click', sendGGWavePacket);
+        document.getElementById('send-ggwave').addEventListener('click', sendGGWavePacket);
+        document.getElementById('send-udp').addEventListener('click', sendUDPMessage);
+        document.getElementById('refresh-messages').addEventListener('click', updateAllMessages);
+
+        // Functions
+        async function updateSystemStatus() {
+            try {
+                const status = await sonicAPI.getStatus();
+                updateSystemStatusData(status);
+            } catch (error) {
+                systemStatusEl.innerHTML = `<div><span class="status-dot status-inactive"></span>Connection to API failed</div>`;
+            }
+        }
+
+        function updateSystemStatusData(status) {
+            let html = `
+                <div><span class="status-dot status-active"></span>API Connected</div>
+                <div>GGWave Transport: ${status.transports.ggwave ? 'Active' : 'Inactive'}</div>
+                <div>BLE Transport: ${status.transports.ble ? 'Active' : 'Inactive'}</div>
+                <div>"UDP" Transport: ${status.transports.http ? 'Active' : 'Inactive'}</div>
+                <div>Active Connections:
+                    <span class="transport-label transport-ggwave">GGWave: ${status.active_connections.ggwave}</span>
+                    <span class="transport-label transport-ble">BLE: ${status.active_connections.ble}</span>
+                    <span class="transport-label transport-http">UDP: ${status.active_connections.http}</span>
+                </div>
+                <div>Packets Received: ${status.packets_received}</div>
+                <div>Last Updated: ${new Date().toLocaleTimeString()}</div>
+            `;
+            systemStatusEl.innerHTML = html;
+
+            // Update GGWave status
+            ggwaveStatusEl.innerHTML = status.transports.ggwave ?
+                `<div><span class="status-dot status-active"></span>Ready to send and receive audio packets</div>` :
+                `<div><span class="status-dot status-inactive"></span>Audio transport not available</div>`;
+        }
+
+        async function updateBLEDevices() {
+            try {
+                const bleData = await sonicAPI.getBLEDevices();
+                updateBLEDevicesData(bleData);
+            } catch (error) {
+                bleStatusEl.innerHTML = `<div><span class="status-dot status-inactive"></span>Failed to get BLE devices</div>`;
+                bleDevicesEl.innerHTML = `<div class="device-item">Error loading devices</div>`;
+            }
+        }
+
+        function updateBLEDevicesData(bleData) {
+            bleStatusEl.innerHTML = `
+                <div>
+                    <span class="status-dot ${bleData.isScanning ? 'status-active' : 'status-inactive'}"></span>
+                    ${bleData.isScanning ? 'Scanning' : 'Not Scanning'}
+                </div>
+                <div>Total Scans: ${bleData.scanCount || 0}</div>
+                <div>Last Scan: ${bleData.lastScan ? new Date(bleData.lastScan * 1000).toLocaleTimeString() : 'Never'}</div>
+                <div>Found Devices: YES</div>
+            `;
+
+            let html = '';
+            bleData.devices.forEach(device => {
+                html += `
+                    <div class="device-item">
+                        <strong>${device.id || 'Unknown Device'}</strong>
+                        <div>Address: ${device.address || 'N/A'}</div>
+                        <div>Signal: ${device.rssi || 'N/A'} dBm</div>
+                        <div>Last Seen: ${new Date(device.last_seen * 1000).toLocaleTimeString()}</div>
+                    </div>
+                `;
+            });
+
+            bleDevicesEl.innerHTML = html;
+        }
+
+        async function triggerBLEScan() {
+            try {
+                const button = document.getElementById('trigger-scan');
+                button.disabled = true;
+                button.textContent = 'Scanning...';
+
+                const result = await sonicAPI.triggerBLEScan();
+                bleStatusEl.innerHTML = `
+                    <div><span class="status-dot status-active"></span>Scan triggered</div>
+                    <div>Current Devices: ${result.current_devices}</div>
+                `;
+
+                setTimeout(() => {
+                    button.disabled = false;
+                    button.textContent = 'Trigger BLE Scan';
+                    updateBLEDevices();
+                }, 3000);
+            } catch (error) {
+                bleStatusEl.innerHTML = `<div><span class="status-dot status-inactive"></span>Failed to trigger scan</div>`;
+            }
+        }
+
+        async function updateUDPConnections() {
+            try {
+                const connections = await sonicAPI.getHTTPConnections();
+                updateUDPConnectionsData(connections);
+            } catch (error) {
+                udpStatusEl.innerHTML = `<div><span class="status-dot status-inactive"></span>Failed to get UDP connections</div>`;
+                udpConnectionsEl.innerHTML = `<div class="device-item">Error loading connections</div>`;
+            }
+        }
+
+        function updateUDPConnectionsData(connections) {
+            udpStatusEl.innerHTML = `
+                <div><span class="status-dot status-active"></span>UDP Transport Ready</div>
+                <div>Active Connections: ${connections ? connections.length : 0}</div>
+            `;
+
+            if (!connections || connections.length === 0) {
+                udpConnectionsEl.innerHTML = `<div class="device-item">No active connections</div>`;
+                udpMessageControlsEl.style.display = 'none';
+                return;
+            }
+
+            let html = '';
+            connections.forEach(conn => {
+                html += `
+                    <div class="device-item">
+                        <strong>${conn.type || 'Unknown'} Connection</strong>
+                        <div>ID: ${conn.id}</div>
+                        <div>Address: ${conn.address || 'N/A'}</div>
+                        <div>Status: ${conn.status || 'unknown'}</div>
+                        <div>Connected: ${new Date(conn.timestamp * 1000).toLocaleTimeString()}</div>
+                    </div>
+                `;
+            });
+
+            udpConnectionsEl.innerHTML = html;
+
+            // Update the connection dropdown
+            let options = '';
+            connections.forEach(conn => {
+                options += `<option value="${conn.id}">${conn.type} (${conn.address || 'N/A'})</option>`;
+            });
+            connectionSelectEl.innerHTML = options;
+            udpMessageControlsEl.style.display = 'block';
+        }
+
+        async function sendGGWavePacket() {
+            const type = document.getElementById('emergency-type').value;
+            const message = document.getElementById('emergency-message').value;
+
+            if (!message) {
+                alert('Please enter a message');
+                return;
+            }
+
+            const button = document.getElementById('send-ggwave');
+            button.disabled = true;
+            button.textContent = 'Sending...';
+
+            try {
+                const result = await sonicAPI.sendGGWavePacket(type, message);
+
+                if (result.success) {
+                    ggwaveStatusEl.innerHTML = `
+                        <div><span class="status-dot status-active"></span>Packet sent successfully!</div>
+                        <div>Packet ID: ${result.packet_id}</div>
+                    `;
+                    document.getElementById('emergency-message').value = '';
+                } else {
+                    ggwaveStatusEl.innerHTML = `
+                        <div><span class="status-dot status-inactive"></span>Failed to send packet</div>
+                        <div>${result.message}</div>
+                    `;
+                }
+            } catch (error) {
+                ggwaveStatusEl.innerHTML = `
+                    <div><span class="status-dot status-inactive"></span>Error sending packet</div>
+                    <div>${error.message}</div>
+                `;
+            } finally {
+                button.disabled = false;
+                button.textContent = 'Send Emergency';
+            }
+        }
+
+        async function sendUDPMessage() {
+            const connectionId = connectionSelectEl.value;
+            const message = document.getElementById('udp-message').value;
+
+            if (!connectionId) {
+                alert('Please select a connection');
+                return;
+            }
+
+            if (!message) {
+                alert('Please enter a message');
+                return;
+            }
+
+            const button = document.getElementById('send-udp');
+            button.disabled = true;
+            button.textContent = 'Sending...';
+
+            try {
+                const result = await sonicAPI.sendHTTPMessage(connectionId, message);
+
+                if (result.success) {
+                    document.getElementById('udp-message').value = '';
+                    updateAllMessages();
+                } else {
+                    alert('Failed to send message: ' + result.message);
+                }
+            } catch (error) {
+                alert('Error sending message: ' + error.message);
+            } finally {
+                button.disabled = false;
+                button.textContent = 'Send Message';
+            }
+        }
+
+        async function updateAllMessages() {
+            try {
+                // Get both packets and UDP messages
+                const packets = await sonicAPI.getPackets();
+                const httpMessages = await sonicAPI.getHTTPMessages();
+
+                updateMessages({ packets, httpMessages });
+            } catch (error) {
+                allMessagesEl.innerHTML = `<div class="message-item">Error loading messages</div>`;
+            }
+        }
+
+        function updateMessages(data) {
+            // Combine and sort all messages
+            let allItems = [];
+
+            if (data.packets) {
+                data.packets.forEach(packet => {
+                    allItems.push({
+                        type: 'packet',
+                        timestamp: packet.timestamp,
+                        data: packet
+                    });
+                });
+            }
+
+            if (data.httpMessages) {
+                data.httpMessages.forEach(msg => {
+                    allItems.push({
+                        type: 'httpMessage',
+                        timestamp: msg.timestamp,
+                        data: msg
+                    });
+                });
+            }
+
+            // Sort by timestamp (newest first)
+            allItems.sort((a, b) => b.timestamp - a.timestamp);
+
+            if (allItems.length === 0) {
+                allMessagesEl.innerHTML = `<div class="message-item">No messages yet...</div>`;
+                return;
+            }
+
+            let html = '';
+
+            allItems.forEach(item => {
+                const time = new Date(item.timestamp * 1000).toLocaleTimeString();
+
+                if (item.type === 'packet') {
+                    const packet = item.data;
+                    const transportClass = `transport-${packet.transport}`;
+
+                    html += `
+                        <div class="message-item">
+                            <div>
+                                <span class="transport-label ${transportClass}">${packet.transport.toUpperCase()}</span>
+                                <strong>${packet.type}</strong> - ${time}
+                            </div>
+                            <div>${packet.message}</div>
+                            <div>Location: ${packet.location.description || 'Unknown'}</div>
+                        </div>
+                    `;
+                } else if (item.type === 'httpMessage') {
+                    const msg = item.data;
+                    const directionClass = msg.direction === 'incoming' ? 'message-incoming' : 'message-outgoing';
+
+                    html += `
+                        <div class="message-item ${directionClass}">
+                            <div>
+                                <span class="transport-label transport-http">UDP</span>
+                                <strong>${msg.direction === 'incoming' ? 'Received' : 'Sent'}</strong> - ${time}
+                            </div>
+                            <div>Connection: ${msg.connection_id}</div>
+                            <div>${msg.content}</div>
+                        </div>
+                    `;
+                }
+            });
+
+            allMessagesEl.innerHTML = html;
+        }
+    </script>
+</body>
+</html>
